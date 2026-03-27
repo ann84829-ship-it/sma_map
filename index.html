@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>SMA 守護者：榮耀地圖</title>
+    <style>
+        body { margin: 0; padding: 0; background: #f0f4f8; font-family: "Microsoft JhengHei", sans-serif; overflow-x: hidden; }
+        
+        /* 頂部狀態欄 */
+        #header { background: white; padding: 20px; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        .day-badge { background: #e3f2fd; color: #1976d2; padding: 5px 15px; border-radius: 15px; font-weight: bold; }
+
+        /* 冒險地圖區 */
+        #map-container { position: relative; width: 100%; height: 350px; background: #c8e6c9; overflow: hidden; border-bottom: 5px solid #81c784; }
+        .path-node { 
+            position: absolute; width: 30px; height: 30px; background: #fff; border: 3px solid #ddd; 
+            border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #999;
+            transition: 0.5s;
+        }
+        .path-node.active { background: #ffeb3b; border-color: #fbc02d; color: #333; box-shadow: 0 0 10px #fff176; }
+
+        /* 獎章展示櫃 */
+        #medal-cabinet { padding: 20px; background: white; margin: 15px; border-radius: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        .cabinet-title { font-weight: bold; color: #2e7d32; margin-bottom: 15px; display: block; border-left: 5px solid #4caf50; padding-left: 10px; }
+        .medal-grid { display: flex; justify-content: space-around; flex-wrap: wrap; }
+        .medal-slot { text-align: center; width: 22%; opacity: 0.2; filter: grayscale(1); transition: 0.5s; }
+        .medal-slot.unlocked { opacity: 1; filter: grayscale(0); transform: scale(1.1); }
+        .medal-icon { font-size: 40px; margin-bottom: 5px; }
+        .medal-name { font-size: 10px; color: #666; }
+
+        /* 操作按鈕 */
+        #action-bar { text-align: center; padding: 20px; }
+        #mission-btn { 
+            background: #4caf50; color: white; border: none; padding: 15px 40px; 
+            font-size: 18px; border-radius: 50px; cursor: pointer; box-shadow: 0 4px #2e7d32;
+        }
+        #mission-btn:disabled { background: #ccc; box-shadow: 0 4px #999; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+
+    <div id="header">
+        <span class="day-badge">已持續守護森林 <span id="display-days">0</span> 天</span>
+    </div>
+
+    <div id="map-container" id="game-map">
+        </div>
+
+    <div id="medal-cabinet">
+        <span class="cabinet-title">我的榮耀獎章</span>
+        <div class="medal-grid">
+            <div class="medal-slot" id="medal-7">
+                <div class="medal-icon">🌱</div>
+                <div class="medal-name">晨曦種子</div>
+            </div>
+            <div class="medal-slot" id="medal-14">
+                <div class="medal-icon">🌿</div>
+                <div class="medal-name">守護萌芽</div>
+            </div>
+            <div class="medal-slot" id="medal-21">
+                <div class="medal-icon">🌸</div>
+                <div class="medal-name">堅韌花開</div>
+            </div>
+            <div class="medal-slot" id="medal-30">
+                <div class="medal-icon">🛡️</div>
+                <div class="medal-name">森林之王</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="action-bar">
+        <button id="mission-btn">完成今日守護任務</button>
+        <p id="timer-hint" style="font-size: 12px; color: #888; margin-top: 10px;"></p>
+    </div>
+
+    <script>
+        // 1. 初始化資料 (匿名儲存)
+        let storage = JSON.parse(localStorage.getItem('sma_tracker')) || {
+            totalDays: 0,
+            history: [] // 儲存日期字串
+        };
+
+        const missionBtn = document.getElementById('mission-btn');
+        const displayDays = document.getElementById('display-days');
+
+        function init() {
+            createMapNodes();
+            refreshUI();
+        }
+
+        // 2. 建立地圖路徑點
+        function createMapNodes() {
+            const map = document.getElementById('map-container');
+            for(let i=1; i<=30; i++) {
+                const node = document.createElement('div');
+                node.className = 'path-node';
+                node.id = `node-${i}`;
+                node.innerText = i;
+                // 簡單的 S 型排版邏輯
+                let row = Math.floor((i-1)/5);
+                let col = (i-1)%5;
+                if(row % 2 !== 0) col = 4 - col; 
+                node.style.left = (20 + col * 15) + '%';
+                node.style.top = (20 + row * 15) + '%';
+                map.appendChild(node);
+            }
+        }
+
+        // 3. 更新介面狀態
+        function refreshUI() {
+            const today = new Date().toDateString();
+            displayDays.innerText = storage.totalDays;
+
+            // 更新地圖亮點
+            for(let i=1; i<=30; i++) {
+                const node = document.getElementById(`node-${i}`);
+                if(i <= storage.totalDays) node.classList.add('active');
+            }
+
+            // 更新獎章櫃
+            if(storage.totalDays >= 7) document.getElementById('medal-7').classList.add('unlocked');
+            if(storage.totalDays >= 14) document.getElementById('medal-14').classList.add('unlocked');
+            if(storage.totalDays >= 21) document.getElementById('medal-21').classList.add('unlocked');
+            if(storage.totalDays >= 30) document.getElementById('medal-30').classList.add('unlocked');
+
+            // 檢查今天是否已打卡
+            if(storage.history.includes(today)) {
+                missionBtn.disabled = true;
+                missionBtn.innerText = "今日任務已完成";
+                document.getElementById('timer-hint').innerText = "太棒了！明天再來領取能量吧。";
+            }
+        }
+
+        // 4. 點擊任務按鈕
+        missionBtn.onclick = () => {
+            const today = new Date().toDateString();
+            storage.totalDays += 1;
+            storage.history.push(today);
+            localStorage.setItem('sma_tracker', JSON.stringify(storage));
+            
+            // 簡單的慶祝動畫提示
+            alert("恭喜解鎖今日能量！森林又變亮了一點點！");
+            refreshUI();
+        };
+
+        init();
+    </script>
+</body>
+</html>
